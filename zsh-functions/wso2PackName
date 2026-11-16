@@ -1,0 +1,19 @@
+# Map a product type + version to its pack name in APIM-packs-patches.
+# Usage: wso2PackName <apim|apip-gw|apip-aigw|apip-ap|apip-aiw> <version>
+# Prints the pack name (e.g. wso2apip-api-gateway-1.2.0); returns 1 for an
+# unknown product type. Shared by freshPack, checkManualFiles, updatePack and
+# originalPack so the mapping lives in one place.
+wso2PackName() {
+  local PRODUCT="$1" VERSION="$2"
+  case "$PRODUCT" in
+    apim)      echo "wso2am-${VERSION}" ;;
+    apip-gw)   echo "wso2apip-api-gateway-${VERSION}" ;;
+    apip-aigw) echo "wso2apip-ai-gateway-${VERSION}" ;;
+    apip-ap)   echo "wso2apip-api-portal-${VERSION}" ;;
+    apip-aiw)  echo "wso2apip-ai-workspace-${VERSION}" ;;
+    *)
+      echo "❌ Error: Unknown product type '$PRODUCT'. Valid: apim, apip-gw, apip-aigw, apip-ap, apip-aiw" >&2
+      return 1
+      ;;
+  esac
+}
