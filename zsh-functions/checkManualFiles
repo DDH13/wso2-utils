@@ -1,21 +1,28 @@
 checkManualFiles() {
   local PATCH_PACKS_DIR="/Users/dineth/Code/APIM-packs-patches"
   local MIN_ARM64_VERSION="4.6.0"
+  local USAGE="Usage: checkManualFiles [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version>"
+
+  # 0. Optional product type (defaults to apim for backward compatibility)
+  local PRODUCT="apim"
+  [[ "$1" == [a-zA-Z]* ]] && { PRODUCT="$1"; shift; }
+
   local VERSION="$1"
 
   # 1. Validation
+  local PACK_NAME
+  PACK_NAME=$(wso2PackName "$PRODUCT" "$VERSION") || { echo "$USAGE"; return 1; }
   if [[ -z "$VERSION" ]]; then
     echo "❌ Error: No version number supplied."
+    echo "$USAGE"
     return 1
   fi
-
-  local PACK_NAME="wso2am-${VERSION}"
   local TARGET_DIR="${PATCH_PACKS_DIR}/${PACK_NAME}"
   local EMAIL="${APIM_EMAIL:-dinethh@wso2.com}"
 
   # 2. Run a normal freshPack first and wait for it to finish.
-  echo "🚀 Running freshPack for $VERSION..."
-  freshPack "$VERSION"
+  echo "🚀 Running freshPack for $PACK_NAME..."
+  freshPack "$PRODUCT" "$VERSION"
   if [[ $? -ne 0 ]]; then
     echo "❌ freshPack failed. Aborting."
     return 1
@@ -73,10 +80,22 @@ checkManualFiles() {
 
   # 5. Determine Update Tool Binary (same logic as freshPack)
   local UPDATE_TOOL
-  if [[ "$(printf '%s\n%s' "$MIN_ARM64_VERSION" "$VERSION" | sort -V | head -n1)" == "$MIN_ARM64_VERSION" ]]; then
+  if [[ "$PRODUCT" != "apim" ]]; then
+    UPDATE_TOOL="./wso2update_darwin_arm64"
+  elif [[ "$(printf '%s\n%s' "$MIN_ARM64_VERSION" "$VERSION" | sort -V | head -n1)" == "$MIN_ARM64_VERSION" ]]; then
     UPDATE_TOOL="./wso2update_darwin_arm64"
   else
     UPDATE_TOOL="./wso2update_darwin"
+  fi
+  # freshPack may have fallen back to the other binary name; use whichever exists.
+  if [[ ! -f "${TARGET_DIR}/bin/${UPDATE_TOOL#./}" ]]; then
+    local ALT_TOOL
+    for ALT_TOOL in ./wso2update_darwin_arm64 ./wso2update_darwin; do
+      if [[ -f "${TARGET_DIR}/bin/${ALT_TOOL#./}" ]]; then
+        UPDATE_TOOL="$ALT_TOOL"
+        break
+      fi
+    done
   fi
 
   # --- Fetch Password Securely ---

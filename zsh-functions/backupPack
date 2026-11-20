@@ -30,9 +30,9 @@ backupPack() {
   local PACK_NAME="$(basename "$PACK_DIR")"
 
   # 3. Safeguard: Validate Directory Context
-  if [[ "$CURRENT_DIR" != "${PATCH_PACKS_DIR}/${PACK_NAME}/bin" || ! "$PACK_NAME" == wso2am-* ]]; then
+  if [[ "$CURRENT_DIR" != "${PATCH_PACKS_DIR}/${PACK_NAME}/bin" || ! ( "$PACK_NAME" == wso2am-* || "$PACK_NAME" == wso2apip-* ) ]]; then
     echo "❌ Error: You must run this command from inside a pack's bin directory."
-    echo "Expected context: ${PATCH_PACKS_DIR}/wso2am-X.X.X/bin"
+    echo "Expected context: ${PATCH_PACKS_DIR}/wso2am-X.X.X/bin or ${PATCH_PACKS_DIR}/wso2apip-<product>-X.X.X/bin"
     return 1
   fi
 

@@ -65,10 +65,13 @@ where a function checks it's being run from a specific directory.
 ```
 /Users/dineth/Code/
 ├── APIM-packs-original/
-│   └── wso2am-<version>.zip                  # pristine, untouched packs (source for originalPack)
+│   ├── wso2am-<version>.zip                  # pristine, untouched packs (source for originalPack)
+│   └── wso2apip-<product>-<version>.zip      # pristine APIP packs
 ├── APIM-packs-patches/
 │   ├── wso2am-<version>.zip                  # working copy zips (freshPack/updatePack unzip+rezip these)
 │   ├── wso2am-<version>/                     # unzipped pack (created/replaced by freshPack)
+│   ├── wso2apip-<product>-<version>.zip      # API Platform packs (freshPack apip-*)
+│   ├── wso2apip-<product>-<version>/
 │   ├── wso2is-<version>.zip
 │   ├── wso2is-<version>/
 │   ├── backups/
@@ -109,13 +112,28 @@ Other requirements:
 
 ### Pack management (WSO2 APIM / IS)
 
-#### `freshPack <version> [--staging]`
-Unzips `wso2am-<version>.zip` in `APIM-packs-patches/` (wiping any existing
-unzipped copy), runs the WSO2 update tool against it (auto-detects
-`wso2update_darwin` vs `_arm64` by version, ≥4.6.0 uses arm64), handles the
+#### `freshPack [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version> [--staging]`
+Unzips the product's pack zip in `APIM-packs-patches/` (wiping any existing
+unzipped copy), runs the WSO2 update tool against it (running
+`update_tool_setup.sh` first if the binary isn't shipped), handles the
 tool's own self-update, and `cd`s into the pack's `bin/`. With `--staging`,
 re-runs the tool a second time against the `TESTING` update level after a
 successful normal run.
+
+The product type is optional and defaults to `apim`, so `freshPack 4.7.0`
+still works:
+
+| Type | Zip |
+|---|---|
+| `apim` (default) | `wso2am-<version>.zip` (≥4.6.0 uses `wso2update_darwin_arm64`, older uses `wso2update_darwin`) |
+| `apip-gw` | `wso2apip-api-gateway-<version>.zip` |
+| `apip-aigw` | `wso2apip-ai-gateway-<version>.zip` |
+| `apip-ap` | `wso2apip-api-portal-<version>.zip` |
+| `apip-aiw` | `wso2apip-ai-workspace-<version>.zip` |
+
+APIP packs use `wso2update_darwin_arm64`. The product-type → pack-name
+mapping lives in the `wso2PackName` helper, shared by `freshPack`,
+`checkManualFiles`, `updatePack` and `originalPack`.
 
 #### `freshPackDs <version> [--staging] [--prep]`
 Same as `freshPack` but for the three distributed-setup packs (`acp`, `tm`,
@@ -131,8 +149,9 @@ the three updated packs (version suffix stripped) into it.
 Unzips `wso2is-<version>.zip` in `APIM-packs-patches/` and runs
 `wso2update_darwin` against it.
 
-#### `originalPack <version>`
-Copies `wso2am-<version>.zip` from `APIM-packs-original/` into
+#### `originalPack [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version>`
+Copies the product's pack zip (same optional product type as `freshPack`,
+defaulting to `apim`) from `APIM-packs-original/` into
 `APIM-packs-patches/`, unzips it fresh, and runs the update tool — i.e. reset
 a patched pack back to a clean base before re-patching. Uses
 `APIM_ORIGINAL_DIR` / `APIM_PATCHES_DIR` if set.
@@ -142,16 +161,17 @@ Copies the locally built `wso2am-4.7.0-SNAPSHOT.zip` from a
 `product-apim` Maven build output directory into `APIM-packs-patches/`,
 unzips it, and `cd`s into `bin/`. Filename/version is hardcoded.
 
-#### `updatePack <version>`
-Runs `freshPack`, then re-zips the resulting pack directory back into
-`wso2am-<version>.zip` in `APIM-packs-patches/` (replacing the original).
+#### `updatePack [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version>`
+Runs `freshPack` (same optional product type, defaulting to `apim`), then
+re-zips the resulting pack directory back into its zip in
+`APIM-packs-patches/` (replacing the original).
 
 #### `updatePackDs <version>`
 Same as `updatePack` but for the distributed setup: runs `freshPackDs`, then
 re-zips all three (`acp`/`tm`/`gw`) packs in place.
 
-#### `checkManualFiles <version>`
-Runs `freshPack`, then interactively prompts for a list of file paths
+#### `checkManualFiles [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version>`
+Runs `freshPack` (same optional product type, defaulting to `apim`), then interactively prompts for a list of file paths
 (relative to the pack root) that are manually maintained and shouldn't
 silently change when the update tool runs at the `TESTING` staging level.
 Snapshots those files, runs the update tool against `TESTING`, then diffs
@@ -225,8 +245,9 @@ Reading the Status needs the `read:project` scope on the `gh` token
 (`gh auth refresh -s read:project`); without it, it falls back to open/closed.
 
 #### `backupPack <name>` / `backupPack -r <name>`
-Must be run from inside `APIM-packs-patches/wso2am-<version>/bin`. Zips the
-whole pack directory to `APIM-packs-patches/backups/wso2am-<version>-<name>.zip`
+Must be run from inside `APIM-packs-patches/wso2am-<version>/bin` (or a
+`wso2apip-<product>-<version>/bin`). Zips the whole pack directory to
+`APIM-packs-patches/backups/<pack>-<name>.zip`
 (refuses to overwrite an existing backup of the same name). `-r` restores a
 named backup over the current pack directory.
 

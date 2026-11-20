@@ -1,8 +1,16 @@
 originalPack() {
   # --- 1. Validation & Constants ---
+  local USAGE="Usage:   originalPack [apim|apip-gw|apip-aigw|apip-ap|apip-aiw] <version>"
+
+  # Optional product type (defaults to apim for backward compatibility)
+  local PRODUCT="apim"
+  [[ "$1" == [a-zA-Z]* ]] && { PRODUCT="$1"; shift; }
+
+  local PACK_NAME
+  PACK_NAME=$(wso2PackName "$PRODUCT" "$1") || { echo "$USAGE"; return 1; }
   if [[ -z "$1" ]]; then
     echo "Error: No version number supplied."
-    echo "Usage:   originalPack <version>"
+    echo "$USAGE"
     echo "Example: originalPack 4.6.0"
     return 1
   fi
@@ -15,7 +23,6 @@ originalPack() {
   local PATCH_PACKS_DIR="${APIM_PATCHES_DIR:-/Users/dineth/Code/APIM-packs-patches}"
   local EMAIL="${APIM_EMAIL:-dinethh@wso2.com}"
   
-  local PACK_NAME="wso2am-${VERSION}"
   local ZIP_FILE="${PACK_NAME}.zip"
   local SOURCE_ZIP_PATH="${ORIGINAL_PACKS_DIR}/${ZIP_FILE}"
   local DEST_ZIP_PATH="${PATCH_PACKS_DIR}/${ZIP_FILE}"
@@ -24,8 +31,12 @@ originalPack() {
   local UPDATE_TOOL="./wso2update_darwin"
   local NEEDS_SETUP=false
 
-  # Version comparison using sort -V
-  if [[ "$(printf '%s\n%s' "$MIN_ARM64_VERSION" "$VERSION" | sort -V | head -n 1)" == "$MIN_ARM64_VERSION" ]]; then
+  # APIP packs are all new products: arm64 tool, fetched by the setup script.
+  # For APIM, compare versions using sort -V.
+  if [[ "$PRODUCT" != "apim" ]]; then
+    UPDATE_TOOL="./wso2update_darwin_arm64"
+    NEEDS_SETUP=true
+  elif [[ "$(printf '%s\n%s' "$MIN_ARM64_VERSION" "$VERSION" | sort -V | head -n 1)" == "$MIN_ARM64_VERSION" ]]; then
     UPDATE_TOOL="./wso2update_darwin_arm64"
     NEEDS_SETUP=true
     echo "• Architecture: ARM64 detected for version $VERSION."
@@ -34,6 +45,14 @@ originalPack() {
   # --- 3. Pre-flight Checks ---
   if [[ ! -f "$SOURCE_ZIP_PATH" ]]; then
     echo "Error: Source file not found: $SOURCE_ZIP_PATH"
+    return 1
+  fi
+
+  # Fetch the update tool password from Keychain before touching any files.
+  local WSO2_PASS
+  if ! WSO2_PASS=$(security find-generic-password -a "$EMAIL" -s "wso2-update" -w 2>/dev/null); then
+    echo "Error: Password not found in Keychain for $EMAIL."
+    echo "Run this command once to save it: security add-generic-password -a \"$EMAIL\" -s \"wso2-update\" -w"
     return 1
   fi
 
@@ -76,13 +95,28 @@ originalPack() {
     if [[ -f "$UPDATE_TOOL" ]]; then
       echo "• Launching $UPDATE_TOOL..."
       chmod +x "$UPDATE_TOOL" # Ensure it is executable
-      $UPDATE_TOOL -u $EMAIL
+      local TMP_LOG=$(mktemp)
+      $UPDATE_TOOL -u "$EMAIL" -p "$WSO2_PASS" | tee "$TMP_LOG"
+      local UPDATE_EXIT=${pipestatus[1]}
+
+      # Same self-update handling as freshPack.
+      if grep -q "Please re-run the tool" "$TMP_LOG"; then
+        echo "• Update tool updated itself. Running for the second time..."
+        $UPDATE_TOOL -u "$EMAIL" -p "$WSO2_PASS"
+        UPDATE_EXIT=$?
+      fi
+      rm -f "$TMP_LOG"
 
       # Ensure function ends in the new pack's bin directory
       cd "$BIN_DIR" || {
         echo "Error: Failed to cd into $BIN_DIR"
         return 1
       }
+
+      if [[ $UPDATE_EXIT -ne 0 ]]; then
+        echo "Error: Update tool failed (exit $UPDATE_EXIT)."
+        return $UPDATE_EXIT
+      fi
     else
       echo "Error: Update tool '$UPDATE_TOOL' not found in bin directory."
       return 1

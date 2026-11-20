@@ -1,10 +1,10 @@
 closePatchIssue() {
   setopt localoptions extendedglob noshwordsplit
   local DEFAULT_REPO="wso2-enterprise/wso2-apim-internal"
-  local USAGE="Usage: closePatchIssue [-y] [--force] <issue-number | issue-url> [--public <PR link>...]"
+  local USAGE="Usage: closePatchIssue [-y] [--force] <issue-number | issue-url> [--u2 <PR link>...] [--public <PR link>...]"
   local REF="" ASSUME_YES=false FORCE=false
-  local -a PUBLIC_PRS
-  local MODE="ref" PUBLIC_GIVEN=false PUBLIC_NA=false
+  local -a PUBLIC_PRS U2_PR_ARGS
+  local MODE="ref" PUBLIC_GIVEN=false PUBLIC_NA=false U2_GIVEN=false
 
   # 1. Argument Parsing
   while [[ $# -gt 0 ]]; do
@@ -14,7 +14,9 @@ closePatchIssue() {
         echo "  Builds the patch-closure grid (U2 No. / Status / U2 PR / Master Fix) from the"
         echo "  issue, posts it as a comment and closes the issue. A bare number assumes"
         echo "  ${DEFAULT_REPO}."
-        echo "  --public <links>  one or more public (master) PR links, or N/A if there is no public fix."
+        echo "  --u2 <links>      one or more U2 (wso2-support) PR links. Overrides the PRs auto-detected
+                    from the issue.
+  --public <links>  one or more public (master) PR links, or N/A if there is no public fix."
         echo "                    Labels the issue Resolution/Released in Public (or ... N/A in public)."
         echo "                    Without --public the comment is posted but the issue is not labelled or closed."
         echo "  -y                skip the confirmation prompt"
@@ -24,6 +26,7 @@ closePatchIssue() {
       -y|--yes) ASSUME_YES=true; MODE="ref" ;;
       --force) FORCE=true; MODE="ref" ;;
       --public) MODE="public"; PUBLIC_GIVEN=true ;;
+      --u2) MODE="u2"; U2_GIVEN=true ;;
       -*)
         echo "❌ Error: Unknown option: $1"
         echo "$USAGE"
@@ -32,10 +35,12 @@ closePatchIssue() {
       *)
         if [[ "$MODE" == "public" ]]; then
           PUBLIC_PRS+=("$1")
+        elif [[ "$MODE" == "u2" ]]; then
+          U2_PR_ARGS+=("$1")
         elif [[ -z "$REF" ]]; then
           REF="$1"
         else
-          echo "❌ Error: Unexpected argument: $1 (use --public before PR links)"
+          echo "❌ Error: Unexpected argument: $1 (use --u2 / --public before PR links)"
           return 1
         fi
         ;;
@@ -45,6 +50,10 @@ closePatchIssue() {
 
   if [[ "$PUBLIC_GIVEN" == true && ${#PUBLIC_PRS[@]} -eq 0 ]]; then
     echo "❌ Error: --public needs one or more PR links (or N/A)."
+    return 1
+  fi
+  if [[ "$U2_GIVEN" == true && ${#U2_PR_ARGS[@]} -eq 0 ]]; then
+    echo "❌ Error: --u2 needs one or more U2 PR links."
     return 1
   fi
   local LABEL=""
@@ -133,6 +142,14 @@ closePatchIssue() {
 
   U2_PRS="$(grep -oE 'https://github\.com/wso2-support/[A-Za-z0-9._-]+/pull/[0-9]+' <<<"$ALL_TEXT" | awk '!seen[$0]++' | tr '\n' ' ')"
   U2_PRS="${U2_PRS% }"
+  if [[ "$U2_GIVEN" == true ]]; then
+    local u
+    for u in "${U2_PR_ARGS[@]}"; do
+      [[ "$u" =~ '^https://github.com/wso2-support/[^/]+/pull/[0-9]+$' ]] ||
+        echo "⚠️  '$u' doesn't look like a wso2-support PR link (keeping it anyway)."
+    done
+    U2_PRS="${(j: :)U2_PR_ARGS}"
+  fi
   [[ -z "$U2_PRS" ]] && U2_PRS="❓ not found"
 
   local pr
