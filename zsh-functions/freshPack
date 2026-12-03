@@ -106,20 +106,30 @@ freshPack() {
     # 4. Handle the "Self-Update" Edge Case
     echo "🔄 Running update tool: $UPDATE_TOOL"
     
-    # Run the tool and capture output to a temporary file
+    # Run the tool and capture output to a temporary file. The tool may update
+    # itself more than once ("Please re-run the tool ..."), so keep re-running
+    # until that message no longer appears (bounded to avoid an endless loop).
     local TMP_LOG=$(mktemp)
+    local UPDATE_EXIT ATTEMPT
+    local MAX_ATTEMPTS=5
 
-    # --- UPDATED: Pass the password flag ---
-    $UPDATE_TOOL -u "$EMAIL" -p "$WSO2_PASS" | tee "$TMP_LOG"
-    local UPDATE_EXIT=${pipestatus[1]}
+    for (( ATTEMPT = 1; ATTEMPT <= MAX_ATTEMPTS; ATTEMPT++ )); do
+      $UPDATE_TOOL -u "$EMAIL" -p "$WSO2_PASS" | tee "$TMP_LOG"
+      UPDATE_EXIT=${pipestatus[1]}
 
-    # Check if the output suggests a self-update occurred
-    if grep -q "Please re-run the tool" "$TMP_LOG"; then
-      echo "⚡ Update tool updated itself. Running for the second time..."
-      # --- UPDATED: Pass the password flag ---
-      $UPDATE_TOOL -u "$EMAIL" -p "$WSO2_PASS"
-      UPDATE_EXIT=$?
-    fi
+      grep -q "Please re-run the tool" "$TMP_LOG" || break
+
+      echo "⚡ Update tool updated itself. Re-running (attempt $((ATTEMPT + 1))/$MAX_ATTEMPTS)..."
+      # The self-update may have swapped binaries (e.g. added the arm64 client).
+      if [[ ! -f "$UPDATE_TOOL" ]]; then
+        local ALT_TOOL
+        for ALT_TOOL in ./wso2update_darwin_arm64 ./wso2update_darwin; do
+          [[ -f "$ALT_TOOL" ]] && { UPDATE_TOOL="$ALT_TOOL"; break; }
+        done
+      fi
+      chmod +x "$UPDATE_TOOL"
+      UPDATE_EXIT=1  # if we run out of attempts, treat as failure
+    done
 
     rm -f "$TMP_LOG"
 
