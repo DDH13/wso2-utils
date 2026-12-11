@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Patch Message",
+  "version": "1.1.0",
+  "description": "Adds a Post to Thread button to UMT update pages that puts the patch message in its PEER TEST thread in APIM Patch - Rotation.",
+  "permissions": ["scripting", "tabs", "clipboardWrite"],
+  "host_permissions": [
+    "https://one.choreolabs.com/*",
+    "https://one.wso2.com/*",
+    "https://chat.google.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://one.choreolabs.com/engineering/umt/*",
+        "https://one.wso2.com/engineering/umt/*"
+      ],
+      "js": ["no-autorun.js", "patch-message.js", "umt.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}
