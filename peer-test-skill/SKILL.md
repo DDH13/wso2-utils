@@ -1,6 +1,6 @@
 ---
 name: peer-test
-description: Peer test a WSO2 APIM version's staging updates against its GitHub tracking issue (e.g. "Peer Test APIM 4.3.0" in wso2-enterprise/wso2-apim-internal). Started with just a version ("/peer-test 3.2.1"), it creates the labelled, self-assigned tracking issue and waits for the user to fill in the updates. Runs freshPack with --staging (plus freshPackDs for the ACP/TM/UGW distributed setup on 4.5.0+), runs end to end without approval prompts, posts the applied-updates line(s) and a matrix of only the updates whose UMT lifecycle state is Staging, posts the UAT/UATStaging updates as a separate comment, flags Staging updates missing from the issue, classifies every update by lifecycle state and UMT major version (to promote, from another version, unlisted staging, already in UAT/UATStaging, missing) and checks its staging/manual-testing status via Chrome, verifies added/modified/removed jars and wars, posts manual-file diffs, and suggests a promotion order for updates that may conflict (same manual file or same UI portal) based on their UMT staging timestamps, identifies security updates (those with a security internal Git issue) and flags any that have no security advisory, then writes a README of what it did and what the user must verify. Use when the user says "peer test", "/peer-test <version | issue>", or asks to verify a staging update level against an issue.
+description: Peer test a WSO2 APIM version's staging updates against its GitHub tracking issue (e.g. "Peer Test APIM 4.3.0" in wso2-enterprise/wso2-apim-internal). Started with just a version ("/peer-test 3.2.1"), it creates the labelled, self-assigned tracking issue and waits for the user to fill in the updates. Runs freshPack with --staging (plus freshPackDs for the ACP/TM/UGW distributed setup on 4.5.0+), runs end to end without approval prompts, posts the applied-updates line(s) and a matrix of only the updates whose UMT lifecycle state is Staging, posts the UAT/UATStaging updates as a separate comment, flags Staging updates missing from the issue, classifies every update by lifecycle state and UMT major version (to promote, from another version, unlisted staging, already in UAT/UATStaging, missing) and checks its staging/manual-testing status via Chrome, verifies added/modified/removed jars and wars, posts manual-file diffs, and suggests a promotion order for updates that may conflict (same manual file or same UI portal) based on their UMT staging timestamps, identifies security updates (those with a security internal Git issue) and flags any that have no security advisory, then writes a README of what it did and what the user must verify. Also covers WSO2 API Platform products (API/AI Gateway, API Portal, AI Workspace), where the jar/war check and TestGrid builds are skipped. Use when the user says "peer test", "/peer-test <version | issue>", or asks to verify a staging update level against an issue.
 argument-hint: <version | issue-url | issue-number> [results]
 ---
 
@@ -61,6 +61,49 @@ Each step below says what changes for DS. Below 4.5.0, skip every **DS** note.
 cache (`~/.wso2-updates`), and running them in parallel can corrupt it. Always wait for one to
 finish before starting the next.
 
+### API Platform (APIP) products
+
+The skill also covers WSO2 API Platform products: API Gateway (`apip-gw`), AI Gateway
+(`apip-aigw`), API Portal (`apip-ap`) and AI Workspace (`apip-aiw`). An argument that names one of
+them (e.g. `APIP AI/API GW 1.1.0`, `apip-gw 1.2.0`, an issue titled "Peer Test APIP …") makes this an
+APIP run. Several products can share one issue and one version (API GW + AI GW usually do).
+
+**For APIP, skip step 3 (jar / war check) and step 6 (TestGrid builds) entirely.** APIP packs
+have no jars/wars to check, and the APIM TestGrid jobs don't apply. Don't add them to the Verify
+list: they're out of scope, not skipped work. In the README's "What I did", note them once as
+"not applicable to APIP". Everything else applies, with these changes:
+
+- **Issue (0a):** title `Peer Test APIP <products> <version>` (e.g. `Peer Test APIP AI/API Gateway
+  1.1.0`). Labels: `product/api-platform`, plus the per-product label
+  (`product/wso2apip-api-gateway`, `product/wso2apip-ai-gateway`, `product/wso2apip-api-portal`,
+  `product/wso2apip-ai-workspace`), `Type/Other`, `Type/PeerReview` and `<version>`. No
+  `product/apim`.
+- **Packs:** `$PACK=~/Code/APIM-packs-patches/wso2apip-<api-gateway|ai-gateway|api-portal|ai-workspace>-<version>`.
+  Pass the product type first to every function: `freshPack apip-gw <version> --staging`,
+  `checkManualFiles apip-aigw <version>`. Run them one product at a time (same update-tool cache
+  rule as DS). If a product's `<pack>.zip` is missing, the function fails with
+  `Zip file not found`: carry on with the other products, add a Verify item asking the user to put
+  the zip in `~/Code/APIM-packs-patches`, and pick it up when they say it's there.
+- **Manual files** are usually known from the issue/UMT before building (e.g. `docker-compose.yaml`,
+  `build.yaml`, `build-manifest.yaml`, `configs/config-template.toml`), so use the step 1 shortcut:
+  run `checkManualFiles <type> <version>` directly instead of `freshPack --staging`.
+- **Applied line / matrix (2.2):** one line per product, labelled by product (`API Gateway - …`,
+  `AI Gateway - …`), and one matrix column per product. There's no DS.
+- **UMT (2b):** the API works the same, but the product rows aren't `wso2am`. Classify rows by
+  `productName` (`/api-gateway/`, `/ai-gateway/`, …) and `baseVersion`, and return short labels
+  (`APIGW`/`AIGW`) instead of names. Don't use `:` or `=` in the returned text, because the Chrome
+  tool blocks output that looks like a query string. The `CompatibleInitial` row is the major
+  product (often the API Gateway even for AI GW updates). `portals` and UI-portal conflicts don't
+  apply.
+- **Manual file diffs (4):** post one `## Manual file diffs` comment with a `### <Product>` section
+  per product. When a later product's diffs are identical to an earlier one's, say so instead of
+  repeating them. A `docker-compose.yaml` image-tag change is the main thing to check: tags must go
+  up, never back.
+- **Promotion order (5):** still applies. Most APIP updates modify `docker-compose.yaml`, so they
+  usually form one conflict group.
+- **README:** `~/Code/APIM-packs-patches/peer-tests/APIP-<products>-<version>-<issue>/README.md`,
+  with no "Jar / war check" section and no "Next: results mode" line.
+
 If any step fails (freshPack exits non-zero, log missing, `gh` auth error), stop and report it.
 Don't guess or work around it. Only ever add **comments** to the issue. Never edit its body,
 except to link bare update IDs (step 0).
@@ -95,6 +138,8 @@ That's why every comment that can contain an ID is posted with `--body-file`, ne
 The argument decides how the run starts:
 
 - **A version** (`x.y.z`, e.g. `3.2.1`): a new peer test. Do this step.
+- **An APIP product name plus a version** (e.g. `APIP AI/API GW 1.1.0`): a new APIP peer test.
+  Do this step, using the APIP title and labels (see "API Platform (APIP) products").
 - **An issue URL, or a bare number with no dots** (e.g. `19731`): an existing issue. Skip to step 0.
 
 Don't read Google Chat, and don't post anything there.
@@ -594,6 +639,8 @@ comments are posted whatever the result.
 
 ## 3. Jar / war presence
 
+**APIP: skip this step** (see "API Platform (APIP) products").
+
 Read every update's **Deliverables** yourself. The format isn't standard. Formats seen so far:
 
 - `Modified:` / `Added:` / `Removed:` header followed by paths, with or without `- ` bullets
@@ -885,6 +932,8 @@ Every ⚠️ below (orders differ, missing timestamp or merge time) is also a Ve
   be fully checked.
 
 ## 6. Trigger TestGrid builds
+
+**APIP: skip this step** (see "API Platform (APIP) products").
 
 The last step. Trigger the staging UI and profile test builds, and the migration tests where they
 apply, then post the run links on the issue.
